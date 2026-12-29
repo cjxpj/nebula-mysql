@@ -24,7 +24,7 @@
 try=错:
     连接:$MySQL.连接 app_user your-password db.example.com:3306$
     连接:$MySQL.连接 app_user your-password 10.0.0.8:3306 verify-full /etc/ssl/mysql-ca.pem$
-结束
+结尾
 ```
 
 `$MySQL.连接$` 创建即连接（失败报「MySQL连接失败」），后续通过 `$对象.方法$` 操作。地址支持 `host` / `host:端口` / `[IPv6]:端口`，端口默认 3306。
@@ -37,7 +37,7 @@ try=错:
 // 仅开发环境
 try=错:
     连接:$MySQL.连接 root devpass 127.0.0.1:3306 disabled$
-结束
+结尾
 ```
 
 ## 连接池（默认开启）
