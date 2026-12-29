@@ -1,0 +1,7 @@
+{
+  "title": "MySQL",
+  "icon": "Coin",
+  "group": "设置",
+  "order": 31,
+  "page": "index.html"
+}

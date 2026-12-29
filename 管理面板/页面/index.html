@@ -1,0 +1,904 @@
+<link rel="stylesheet" href="./style.css">
+
+<div class="host">
+  <div class="conn-card">
+    <div class="conn-row">
+      <div class="nb-field conn-f">
+        <label for="cAddr">地址</label>
+        <input id="cAddr" type="text" placeholder="127.0.0.1:3306" autocomplete="off">
+      </div>
+      <div class="nb-field conn-f">
+        <label for="cUser">账号</label>
+        <input id="cUser" type="text" placeholder="root" autocomplete="off">
+      </div>
+      <div class="nb-field conn-f">
+        <label for="cPass">密码</label>
+        <input id="cPass" type="password" placeholder="密码" autocomplete="new-password">
+      </div>
+      <div class="nb-field conn-f">
+        <label for="cDb">数据库</label>
+        <input id="cDb" type="text" placeholder="可留空" autocomplete="off">
+      </div>
+      <div class="nb-field conn-f">
+        <label for="cTls">TLS 模式</label>
+        <select id="cTls">
+          <option value="verify-full">verify-full</option>
+          <option value="verify-ca">verify-ca</option>
+          <option value="disabled">disabled</option>
+        </select>
+      </div>
+      <div class="nb-field conn-f">
+        <label for="cCa">根证书</label>
+        <input id="cCa" type="text" placeholder="可选，PEM/DER 路径" autocomplete="off">
+      </div>
+      <div class="conn-ops">
+        <button id="btnConn" class="nb-btn nb-btn-primary" type="button">连接</button>
+        <button id="btnDisc" class="nb-btn" type="button" disabled>断开</button>
+      </div>
+    </div>
+    <div id="connStatus" class="nb-hint conn-status">未连接</div>
+  </div>
+
+  <div class="workspace">
+    <aside class="sidebar">
+      <div class="side-block">
+        <div class="side-head">
+          <span class="side-title">数据库</span>
+          <button id="btnDbs" class="nb-btn nb-btn-small" type="button" disabled>刷新</button>
+        </div>
+        <select id="dbSelect" class="nb-select side-select" disabled>
+          <option value="">未连接</option>
+        </select>
+      </div>
+      <div class="side-block side-tables">
+        <div class="side-head">
+          <span class="side-title">数据表</span>
+          <button id="btnTables" class="nb-btn nb-btn-small" type="button" disabled>刷新</button>
+        </div>
+        <div id="tableList" class="side-list">
+          <div class="side-empty">连接后选择数据库</div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="tabs">
+        <button id="tabData" class="tab on" type="button">数据浏览</button>
+        <button id="tabSql" class="tab" type="button">SQL 控制台</button>
+        <div class="tab-ops">
+          <label class="nb-check"><input id="autoRefresh" type="checkbox" checked> 实时刷新 3 秒</label>
+          <button id="btnRefresh" class="nb-btn nb-btn-small" type="button">刷新</button>
+        </div>
+      </div>
+
+      <div id="dataPanel" class="panel">
+        <div class="panel-bar">
+          <span id="tableTitle" class="panel-title">未选择表</span>
+          <span id="tableMeta" class="nb-hint"></span>
+          <div class="panel-ops">
+            <button id="btnAddRow" class="nb-btn nb-btn-small" type="button" disabled>新增行</button>
+          </div>
+        </div>
+        <div id="dataError" class="nb-error panel-error" hidden></div>
+        <div id="dataGridWrap" class="grid-wrap">
+          <div class="empty-tip">在左侧选择一张表查看数据；有主键的表支持点击单元格直接编辑。</div>
+        </div>
+        <div id="pager" class="pager" hidden>
+          <button id="pgPrev" class="nb-btn nb-btn-small" type="button">上一页</button>
+          <span id="pgInfo" class="nb-hint"></span>
+          <button id="pgNext" class="nb-btn nb-btn-small" type="button">下一页</button>
+          <select id="pageSize" class="nb-select pg-size" aria-label="每页条数">
+            <option value="20">20 条/页</option>
+            <option value="50" selected>50 条/页</option>
+            <option value="100">100 条/页</option>
+            <option value="200">200 条/页</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="sqlPanel" class="panel" hidden>
+        <div class="sql-bar">
+          <button id="btnRunSql" class="nb-btn nb-btn-primary nb-btn-small" type="button">执行</button>
+          <button id="btnClearSql" class="nb-btn nb-btn-small" type="button">清空</button>
+          <span class="nb-hint">查询语句返回结果表格；插入 / 更新 / 删除返回影响行数</span>
+        </div>
+        <textarea id="sqlInput" class="sql-input" spellcheck="false" placeholder="SELECT * FROM `表名` LIMIT 100"></textarea>
+        <div id="sqlResult" class="sql-result"></div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div id="addModal" class="nb-modal" hidden>
+  <div class="nb-dialog add-dialog" role="dialog" aria-modal="true">
+    <div class="nb-dialog-head">
+      <h3 id="addTitle">新增行</h3>
+      <button id="addClose" class="nb-dialog-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="nb-dialog-body">
+      <div id="addFields" class="add-fields"></div>
+      <div class="nb-hint">留空的字段不写入，由数据库默认值处理。</div>
+      <div id="addError" class="nb-error"></div>
+    </div>
+    <div class="nb-dialog-foot">
+      <button id="addCancel" class="nb-btn" type="button">取消</button>
+      <button id="addSave" class="nb-btn nb-btn-primary" type="button">保存</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="nb-toast"></div>
+
+<script>
+(async function () {
+  const nebula = await window.__nebulaReady
+  const api = nebula.apiPost
+  const $ = (id) => document.getElementById(id)
+  const STORE_KEY = 'nebula_mysql_conn'
+  const PASS_KEY = 'nebula_mysql_pass'
+
+  const state = {
+    connected: false,
+    databases: [],
+    currentDb: '',
+    tables: [],
+    currentTable: '',
+    columns: [],
+    rows: [],
+    primaryKey: [],
+    page: 1,
+    pageSize: 50,
+    total: 0,
+    busy: false,
+    tab: 'data',
+    editing: false,
+  }
+
+  let toastTimer = 0
+  let refreshTimer = 0
+
+  function toast(msg, isErr) {
+    const el = $('toast')
+    el.textContent = msg
+    el.className = 'nb-toast' + (isErr ? ' err' : '')
+    el.style.display = 'block'
+    clearTimeout(toastTimer)
+    toastTimer = setTimeout(() => { el.style.display = 'none' }, 2800)
+  }
+
+  function call(type, data, timeout) {
+    return api({ type, data: data || {} }, { noRetry: true, timeout: timeout || 30000 })
+  }
+
+  function errText(e) {
+    return e && e.message ? e.message : String(e || '未知错误')
+  }
+
+  function loadConnForm() {
+    let conf = {}
+    try { conf = JSON.parse(localStorage.getItem(STORE_KEY) || '{}') || {} } catch (e) { conf = {} }
+    $('cAddr').value = conf.address || '127.0.0.1:3306'
+    $('cUser').value = conf.user || 'root'
+    $('cDb').value = conf.database || ''
+    $('cTls').value = conf.tls || 'verify-full'
+    $('cCa').value = conf.ca || ''
+    $('cPass').value = sessionStorage.getItem(PASS_KEY) || ''
+  }
+
+  function saveConnForm() {
+    const conf = {
+      address: $('cAddr').value.trim(),
+      user: $('cUser').value.trim(),
+      database: $('cDb').value.trim(),
+      tls: $('cTls').value,
+      ca: $('cCa').value.trim(),
+    }
+    localStorage.setItem(STORE_KEY, JSON.stringify(conf))
+    sessionStorage.setItem(PASS_KEY, $('cPass').value)
+  }
+
+  function setConnectedUI() {
+    $('btnConn').disabled = state.busy
+    $('btnDisc').disabled = !state.connected || state.busy
+    $('btnDbs').disabled = !state.connected
+    $('btnTables').disabled = !state.connected || !state.currentDb
+    $('dbSelect').disabled = !state.connected
+    $('btnRefresh').disabled = !state.connected
+    $('autoRefresh').disabled = !state.connected
+  }
+
+  function setStatus(text) {
+    $('connStatus').textContent = text
+  }
+
+  function updateStatusText() {
+    if (!state.connected) {
+      setStatus('未连接')
+      return
+    }
+    const parts = ['已连接']
+    const addr = $('cAddr').value.trim()
+    if (addr) parts.push(addr)
+    if (state.currentDb) parts.push('库 ' + state.currentDb)
+    setStatus(parts.join(' · '))
+  }
+
+  function showDataError(msg) {
+    const el = $('dataError')
+    if (!msg) {
+      el.hidden = true
+      el.textContent = ''
+      return
+    }
+    el.hidden = false
+    el.textContent = msg
+  }
+
+  function showTab(tab) {
+    state.tab = tab
+    $('tabData').classList.toggle('on', tab === 'data')
+    $('tabSql').classList.toggle('on', tab === 'sql')
+    $('dataPanel').hidden = tab !== 'data'
+    $('sqlPanel').hidden = tab !== 'sql'
+  }
+
+  function fillDatabases(dbs, prefer) {
+    const sel = $('dbSelect')
+    const keep = prefer != null ? prefer : state.currentDb
+    state.databases = Array.isArray(dbs) ? dbs : []
+    sel.innerHTML = ''
+    const ph = document.createElement('option')
+    ph.value = ''
+    ph.textContent = state.databases.length ? '— 选择数据库 —' : '没有数据库'
+    sel.appendChild(ph)
+    for (const name of state.databases) {
+      const opt = document.createElement('option')
+      opt.value = name
+      opt.textContent = name
+      sel.appendChild(opt)
+    }
+    if (keep && state.databases.includes(keep)) sel.value = keep
+    else sel.value = ''
+    state.currentDb = sel.value
+    updateStatusText()
+  }
+
+  function renderTableList() {
+    const box = $('tableList')
+    box.innerHTML = ''
+    if (!state.connected) {
+      box.innerHTML = '<div class="side-empty">连接后选择数据库</div>'
+      return
+    }
+    if (!state.currentDb) {
+      box.innerHTML = '<div class="side-empty">请先选择数据库</div>'
+      return
+    }
+    if (!state.tables.length) {
+      box.innerHTML = '<div class="side-empty">该数据库没有表</div>'
+      return
+    }
+    for (const t of state.tables) {
+      const el = document.createElement('div')
+      el.className = 'side-item' + (t.name === state.currentTable ? ' on' : '')
+      const icon = document.createElement('span')
+      icon.className = 'side-icon'
+      icon.textContent = t.type === 'VIEW' ? '◈' : '▤'
+      const name = document.createElement('span')
+      name.className = 'side-name'
+      name.title = t.name
+      name.textContent = t.name
+      el.appendChild(icon)
+      el.appendChild(name)
+      el.addEventListener('click', () => selectTable(t.name))
+      box.appendChild(el)
+    }
+  }
+
+  function formatValue(v) {
+    if (v === null || v === undefined) return 'NULL'
+    if (typeof v === 'object') {
+      try { return JSON.stringify(v) } catch (e) { return String(v) }
+    }
+    return String(v)
+  }
+
+  function isNullValue(v) {
+    return v === null || v === undefined
+  }
+
+  function buildWhere(row) {
+    const where = {}
+    for (const pk of state.primaryKey) {
+      const idx = state.columns.findIndex((c) => c.name === pk)
+      if (idx >= 0) where[pk] = row[idx]
+    }
+    return where
+  }
+
+  function renderDataGrid() {
+    const wrap = $('dataGridWrap')
+    wrap.innerHTML = ''
+    showDataError('')
+    if (!state.currentTable) {
+      const tip = document.createElement('div')
+      tip.className = 'empty-tip'
+      tip.textContent = '在左侧选择一张表查看数据；有主键的表支持点击单元格直接编辑。'
+      wrap.appendChild(tip)
+      $('pager').hidden = true
+      $('btnAddRow').disabled = true
+      return
+    }
+    if (!state.columns.length) {
+      const tip = document.createElement('div')
+      tip.className = 'empty-tip'
+      tip.textContent = '该表没有列'
+      wrap.appendChild(tip)
+      return
+    }
+    const canEdit = state.primaryKey.length > 0
+    $('btnAddRow').disabled = state.busy
+    const table = document.createElement('table')
+    table.className = 'data-grid'
+    const thead = document.createElement('thead')
+    const hr = document.createElement('tr')
+    const thOp = document.createElement('th')
+    thOp.className = 'col-op'
+    thOp.textContent = '操作'
+    hr.appendChild(thOp)
+    state.columns.forEach((c) => {
+      const th = document.createElement('th')
+      th.textContent = c.name
+      th.title = c.type + (c.pk ? ' · 主键' : '') + (c.nullable === 'NO' ? ' · 非空' : '')
+      if (c.pk) th.classList.add('is-pk')
+      hr.appendChild(th)
+    })
+    thead.appendChild(hr)
+    table.appendChild(thead)
+    const tbody = document.createElement('tbody')
+    if (!state.rows.length) {
+      const tr = document.createElement('tr')
+      const td = document.createElement('td')
+      td.colSpan = state.columns.length + 1
+      td.className = 'grid-empty'
+      td.textContent = '无数据'
+      tr.appendChild(td)
+      tbody.appendChild(tr)
+    }
+    state.rows.forEach((row, ri) => {
+      const tr = document.createElement('tr')
+      const tdOp = document.createElement('td')
+      tdOp.className = 'col-op'
+      const delBtn = document.createElement('button')
+      delBtn.type = 'button'
+      delBtn.className = 'link-btn danger'
+      delBtn.textContent = '删除'
+      delBtn.disabled = !canEdit || state.busy
+      if (!canEdit) delBtn.title = '该表没有主键，无法定位行'
+      delBtn.addEventListener('click', () => deleteRow(row))
+      tdOp.appendChild(delBtn)
+      tr.appendChild(tdOp)
+      state.columns.forEach((c, ci) => {
+        const v = row[ci]
+        const td = document.createElement('td')
+        const span = document.createElement('span')
+        span.className = 'cell-text'
+        span.textContent = formatValue(v)
+        if (isNullValue(v)) span.classList.add('is-null')
+        td.appendChild(span)
+        if (canEdit && !state.busy) {
+          td.classList.add('can-edit')
+          td.title = '点击编辑'
+          td.addEventListener('click', () => startEdit(td, row, ci))
+        }
+        tr.appendChild(td)
+      })
+      tbody.appendChild(tr)
+    })
+    table.appendChild(tbody)
+    wrap.appendChild(table)
+  }
+
+  function startEdit(td, row, colIdx) {
+    if (state.editing || state.busy) return
+    state.editing = true
+    const col = state.columns[colIdx]
+    const original = row[colIdx]
+    const input = document.createElement('input')
+    input.type = 'text'
+    input.className = 'cell-input'
+    input.value = isNullValue(original) ? '' : formatValue(original)
+    td.innerHTML = ''
+    td.appendChild(input)
+    input.focus()
+    input.select()
+    let done = false
+    const finish = async (save) => {
+      if (done) return
+      done = true
+      if (!save || input.value === (isNullValue(original) ? '' : formatValue(original))) {
+        state.editing = false
+        renderDataGrid()
+        return
+      }
+      state.busy = true
+      try {
+        await call('mysql_update_cell', {
+          database: state.currentDb,
+          table: state.currentTable,
+          column: col.name,
+          value: input.value,
+          where: buildWhere(row),
+        })
+        toast('已保存')
+        state.editing = false
+        await loadTable(true)
+      } catch (e) {
+        toast('保存失败：' + errText(e), true)
+        state.editing = false
+        renderDataGrid()
+      } finally {
+        state.busy = false
+        setConnectedUI()
+        renderDataGrid()
+      }
+    }
+    input.addEventListener('blur', () => finish(true))
+    input.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') { ev.preventDefault(); finish(true) }
+      else if (ev.key === 'Escape') { ev.preventDefault(); finish(false) }
+    })
+  }
+
+  async function deleteRow(row) {
+    if (state.busy) return
+    if (!confirm('确认删除这一行？')) return
+    state.busy = true
+    setConnectedUI()
+    try {
+      await call('mysql_delete_row', {
+        database: state.currentDb,
+        table: state.currentTable,
+        where: buildWhere(row),
+      })
+      toast('已删除')
+      await loadTable(true)
+    } catch (e) {
+      toast('删除失败：' + errText(e), true)
+    } finally {
+      state.busy = false
+      setConnectedUI()
+      renderDataGrid()
+    }
+  }
+
+  function updatePager() {
+    const show = !!state.currentTable && state.total >= 0 && state.rows.length >= 0
+    $('pager').hidden = !show
+    if (!show) return
+    const pages = Math.max(1, Math.ceil(state.total / state.pageSize))
+    $('pgInfo').textContent = '第 ' + state.page + ' / ' + pages + ' 页，共 ' + state.total + ' 行'
+    $('pgPrev').disabled = state.page <= 1 || state.busy
+    $('pgNext').disabled = state.page >= pages || state.busy
+  }
+
+  async function loadTable(silent) {
+    if (!state.currentTable || !state.currentDb) return
+    if (!silent) {
+      state.busy = true
+      setConnectedUI()
+    }
+    try {
+      const d = await call('mysql_table', {
+        database: state.currentDb,
+        table: state.currentTable,
+        page: state.page,
+        pageSize: state.pageSize,
+      })
+      state.columns = Array.isArray(d.columns) ? d.columns : []
+      state.rows = Array.isArray(d.rows) ? d.rows : []
+      state.primaryKey = Array.isArray(d.primaryKey) ? d.primaryKey : []
+      state.total = Number(d.total) || 0
+      $('tableTitle').textContent = state.currentDb + '.' + state.currentTable
+      const editable = state.primaryKey.length > 0
+      $('tableMeta').textContent = state.columns.length + ' 列 · ' + (editable ? '主键 ' + state.primaryKey.join(', ') + ' · 可编辑' : '无主键 · 只读')
+      renderDataGrid()
+      updatePager()
+    } catch (e) {
+      if (silent) return
+      showDataError('加载失败：' + errText(e))
+      state.columns = []
+      state.rows = []
+      state.primaryKey = []
+      state.total = 0
+      $('tableMeta').textContent = ''
+      renderDataGrid()
+    } finally {
+      if (!silent) {
+        state.busy = false
+        setConnectedUI()
+        updatePager()
+      }
+    }
+  }
+
+  async function selectTable(name) {
+    if (state.busy) return
+    state.currentTable = name
+    state.page = 1
+    state.columns = []
+    state.rows = []
+    state.primaryKey = []
+    state.total = 0
+    renderTableList()
+    await loadTable()
+  }
+
+  async function loadTables(db) {
+    if (!state.connected) return
+    let target = db != null ? db : state.currentDb
+    if (!target) {
+      state.tables = []
+      state.currentDb = ''
+      renderTableList()
+      return
+    }
+    state.busy = true
+    setConnectedUI()
+    try {
+      const d = await call('mysql_tables', { database: target })
+      state.currentDb = target
+      $('dbSelect').value = target
+      state.tables = Array.isArray(d.tables) ? d.tables : []
+      if (!state.tables.some((t) => t.name === state.currentTable)) {
+        state.currentTable = ''
+        state.columns = []
+        state.rows = []
+        state.primaryKey = []
+        state.total = 0
+        $('tableTitle').textContent = '未选择表'
+        $('tableMeta').textContent = ''
+        renderDataGrid()
+        updatePager()
+      }
+      renderTableList()
+      updateStatusText()
+    } catch (e) {
+      toast('加载数据表失败：' + errText(e), true)
+    } finally {
+      state.busy = false
+      setConnectedUI()
+    }
+  }
+
+  async function loadDatabases(prefer) {
+    if (!state.connected) return
+    try {
+      const d = await call('mysql_databases')
+      fillDatabases(d.databases, prefer)
+      await loadTables(state.currentDb)
+    } catch (e) {
+      toast('加载数据库列表失败：' + errText(e), true)
+    }
+  }
+
+  async function connect() {
+    if (state.busy) return
+    state.busy = true
+    setConnectedUI()
+    setStatus('正在连接…')
+    try {
+      const d = await call('mysql_connect', {
+        address: $('cAddr').value.trim(),
+        user: $('cUser').value.trim(),
+        password: $('cPass').value,
+        database: $('cDb').value.trim(),
+        tls: $('cTls').value,
+        ca: $('cCa').value.trim(),
+      })
+      saveConnForm()
+      state.connected = true
+      state.currentDb = d.database || ''
+      state.currentTable = ''
+      state.tables = []
+      state.columns = []
+      state.rows = []
+      state.primaryKey = []
+      state.total = 0
+      state.page = 1
+      renderTableList()
+      renderDataGrid()
+      updatePager()
+      let text = '已连接'
+      if (d.address) text += ' · ' + d.address
+      if (d.version) text += ' · MySQL ' + d.version
+      setStatus(text)
+      toast('MySQL 连接成功')
+      state.busy = false
+      setConnectedUI()
+      await loadDatabases(state.currentDb)
+    } catch (e) {
+      state.connected = false
+      state.busy = false
+      setConnectedUI()
+      setStatus('连接失败：' + errText(e))
+      toast('连接失败：' + errText(e), true)
+    }
+  }
+
+  async function disconnect() {
+    if (state.busy) return
+    state.busy = true
+    setConnectedUI()
+    try {
+      await call('mysql_disconnect')
+    } catch (e) {
+      // 后端断开失败也继续清空前端的连接状态
+    }
+    state.connected = false
+    state.databases = []
+    state.tables = []
+    state.currentTable = ''
+    state.columns = []
+    state.rows = []
+    state.primaryKey = []
+    state.total = 0
+    state.busy = false
+    fillDatabases([], '')
+    renderTableList()
+    renderDataGrid()
+    updatePager()
+    setStatus('未连接')
+    setConnectedUI()
+  }
+
+  async function loadStatus() {
+    try {
+      const d = await call('mysql_status')
+      state.connected = !!d.connected
+      if (state.connected) {
+        state.currentDb = d.database || $('cDb').value.trim()
+        let text = '已连接'
+        if (d.address) text += ' · ' + d.address
+        if (d.version) text += ' · MySQL ' + d.version
+        setStatus(text)
+      } else {
+        setStatus('未连接')
+      }
+    } catch (e) {
+      state.connected = false
+      setStatus('未连接')
+    }
+    setConnectedUI()
+    if (state.connected) {
+      fillDatabases([], state.currentDb)
+      await loadDatabases(state.currentDb)
+    }
+  }
+
+  function runSql() {
+    const sql = $('sqlInput').value.trim()
+    if (!sql) {
+      toast('请输入 SQL', true)
+      return
+    }
+    if (state.busy) return
+    state.busy = true
+    setConnectedUI()
+    const box = $('sqlResult')
+    box.innerHTML = '<div class="empty-tip">执行中…</div>'
+    call('mysql_query', { database: state.currentDb, sql }, 60000).then((d) => {
+      if (d.kind === 'rows') {
+        renderResultTable(box, d.columns || [], d.rows || [])
+      } else {
+        const parts = []
+        if (d.affected != null) parts.push('影响 ' + d.affected + ' 行')
+        if (d.lastInsertId != null && Number(d.lastInsertId) !== 0) parts.push('自增 ID ' + d.lastInsertId)
+        box.innerHTML = '<div class="exec-ok">' + (parts.join('，') || '执行成功') + '</div>'
+        if (state.currentTable) loadTable(true)
+      }
+    }).catch((e) => {
+      box.innerHTML = ''
+      const err = document.createElement('div')
+      err.className = 'nb-error'
+      err.textContent = errText(e)
+      box.appendChild(err)
+    }).then(() => {
+      state.busy = false
+      setConnectedUI()
+    })
+  }
+
+  function renderResultTable(box, columns, rows) {
+    box.innerHTML = ''
+    if (!columns.length && !rows.length) {
+      box.innerHTML = '<div class="exec-ok">查询完成，无结果集</div>'
+      return
+    }
+    const table = document.createElement('table')
+    table.className = 'data-grid'
+    const thead = document.createElement('thead')
+    const hr = document.createElement('tr')
+    for (const c of columns) {
+      const th = document.createElement('th')
+      th.textContent = c
+      hr.appendChild(th)
+    }
+    thead.appendChild(hr)
+    table.appendChild(thead)
+    const tbody = document.createElement('tbody')
+    if (!rows.length) {
+      const tr = document.createElement('tr')
+      const td = document.createElement('td')
+      td.colSpan = Math.max(1, columns.length)
+      td.className = 'grid-empty'
+      td.textContent = '无数据'
+      tr.appendChild(td)
+      tbody.appendChild(tr)
+    }
+    for (const r of rows) {
+      const tr = document.createElement('tr')
+      const arr = Array.isArray(r) ? r : columns.map((c) => r[c])
+      arr.forEach((v) => {
+        const td = document.createElement('td')
+        const span = document.createElement('span')
+        span.className = 'cell-text' + (isNullValue(v) ? ' is-null' : '')
+        span.textContent = formatValue(v)
+        td.appendChild(span)
+        tr.appendChild(td)
+      })
+      tbody.appendChild(tr)
+    }
+    table.appendChild(tbody)
+    box.appendChild(table)
+  }
+
+  function openAddModal() {
+    if (!state.currentTable || !state.currentDb) return
+    $('addTitle').textContent = '新增行 · ' + state.currentTable
+    $('addError').textContent = ''
+    const box = $('addFields')
+    box.innerHTML = ''
+    for (const c of state.columns) {
+      const extra = String(c.extra || '').toLowerCase()
+      if (extra.includes('auto_increment') || extra.includes('generated')) {
+        const note = document.createElement('div')
+        note.className = 'nb-hint'
+        note.style.marginBottom = '6px'
+        note.textContent = '字段 ' + c.name + ' 自动生成，跳过'
+        box.appendChild(note)
+        continue
+      }
+      const wrap = document.createElement('div')
+      wrap.className = 'nb-field'
+      const label = document.createElement('label')
+      label.textContent = c.name + (c.pk ? ' (主键)' : '') + ' · ' + (c.type || '')
+      const input = document.createElement('input')
+      input.type = 'text'
+      input.dataset.col = c.name
+      input.placeholder = c.nullable === 'NO' ? '非空' : '留空用默认值 / NULL'
+      wrap.appendChild(label)
+      wrap.appendChild(input)
+      box.appendChild(wrap)
+    }
+    $('addModal').hidden = false
+  }
+
+  function closeAddModal() {
+    $('addModal').hidden = true
+  }
+
+  async function saveAddRow() {
+    if (state.busy) return
+    const values = {}
+    let count = 0
+    $('addFields').querySelectorAll('input[data-col]').forEach((input) => {
+      if (input.value !== '') {
+        values[input.dataset.col] = input.value
+        count++
+      }
+    })
+    if (!count) {
+      $('addError').textContent = '至少填写一个字段'
+      return
+    }
+    state.busy = true
+    setConnectedUI()
+    try {
+      await call('mysql_insert_row', {
+        database: state.currentDb,
+        table: state.currentTable,
+        values,
+      })
+      toast('已新增')
+      closeAddModal()
+      await loadTable(true)
+    } catch (e) {
+      $('addError').textContent = errText(e)
+    } finally {
+      state.busy = false
+      setConnectedUI()
+      renderDataGrid()
+      updatePager()
+    }
+  }
+
+  // 事件绑定
+  $('btnConn').addEventListener('click', connect)
+  $('btnDisc').addEventListener('click', disconnect)
+  $('btnDbs').addEventListener('click', () => loadDatabases(state.currentDb))
+  $('btnTables').addEventListener('click', () => loadTables(state.currentDb))
+  $('dbSelect').addEventListener('change', (e) => {
+    state.currentTable = ''
+    state.columns = []
+    state.rows = []
+    state.primaryKey = []
+    state.total = 0
+    $('tableTitle').textContent = '未选择表'
+    $('tableMeta').textContent = ''
+    renderDataGrid()
+    updatePager()
+    loadTables(e.target.value)
+  })
+  $('tabData').addEventListener('click', () => showTab('data'))
+  $('tabSql').addEventListener('click', () => showTab('sql'))
+  $('btnRefresh').addEventListener('click', () => {
+    if (!state.connected) return
+    if (state.tab === 'sql') {
+      runSql()
+    } else if (state.currentTable) {
+      loadTable()
+    } else {
+      loadTables(state.currentDb)
+    }
+  })
+  $('pgPrev').addEventListener('click', () => {
+    if (state.page > 1 && !state.busy) {
+      state.page--
+      loadTable()
+    }
+  })
+  $('pgNext').addEventListener('click', () => {
+    const pages = Math.max(1, Math.ceil(state.total / state.pageSize))
+    if (state.page < pages && !state.busy) {
+      state.page++
+      loadTable()
+    }
+  })
+  $('pageSize').addEventListener('change', (e) => {
+    state.pageSize = Number(e.target.value) || 50
+    state.page = 1
+    if (state.currentTable) loadTable()
+  })
+  $('btnRunSql').addEventListener('click', runSql)
+  $('btnClearSql').addEventListener('click', () => {
+    $('sqlInput').value = ''
+    $('sqlResult').innerHTML = ''
+  })
+  $('sqlInput').addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault()
+      runSql()
+    }
+  })
+  $('btnAddRow').addEventListener('click', openAddModal)
+  $('addClose').addEventListener('click', closeAddModal)
+  $('addCancel').addEventListener('click', closeAddModal)
+  $('addSave').addEventListener('click', saveAddRow)
+  $('addModal').addEventListener('click', (e) => {
+    if (e.target === $('addModal')) closeAddModal()
+  })
+
+  refreshTimer = setInterval(async () => {
+    if (!state.connected || state.busy || state.editing) return
+    if (!$('autoRefresh').checked) return
+    if (state.tab !== 'data' || !state.currentTable) return
+    await loadTable(true)
+  }, 3000)
+
+  loadConnForm()
+  setConnectedUI()
+  renderTableList()
+  loadStatus()
+})()
+</script>
