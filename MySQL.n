@@ -1029,7 +1029,7 @@ const 键空:%键%==
 const 默空:%默认值%==
 let 行列表:[]
 如果:%表空%==true&&%键空%==true&&%默空%==true
-    行列表:$MySQL连接.查询SQL SHOW TABLES$
+    行列表:$MySQL连接.查询SQL "SHOW TABLES"$
 否则如果:%表空%!=true&&%键空%==true&&%默空%==true
     表文:$MySQL安全表名 %表%$
     如果:%表文%==
