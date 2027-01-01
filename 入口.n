@@ -1,15 +1,15 @@
 
 [f]初始化
+忽:$临时写 mysql::面板::连接 空 0$
+忽:$临时写 mysql::面板::地址 空 0$
+忽:$临时写 mysql::面板::账号 空 0$
+忽:$临时写 mysql::面板::库 空 0$
+忽:$临时写 mysql::面板::版本 空 0$
 .左方:$解码 ASCII 91$
 .右方:$解码 ASCII 93$
 .逗号:$解码 ASCII 44$
 .单引号:$解码 ASCII 39$
 .引号:$解码 ASCII 34$
-.mysql面板连接:
-.mysql面板地址:
-.mysql面板账号:
-.mysql面板库:
-.mysql面板版本:
 
 // 服务器启动：登记管理面板的 MySQL 面板事件。
 [广播函数]服务器启动 服务器=任意
@@ -25,3 +25,4 @@
     $事.监听 mysql_update_cell %函数@Mysql改格%$
     $事.监听 mysql_delete_row %函数@Mysql删行%$
     $事.监听 mysql_insert_row %函数@Mysql插行%$
+
