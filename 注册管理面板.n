@@ -124,7 +124,7 @@ mysql面板版本:%态_版本%
     模:verify-full
 如果尾
 $Mysql关闭当前$
-连:$!连接 %账% %密% %地址% %模% %证%$"
+连:$!连接 %账% %密% %地址% %模% %证%$
 如果:%报错%!=
     返回 $Mysql失败 %报错.信息%$
 如果尾
@@ -196,7 +196,7 @@ _:$连.切换数据库 %库%$
 .态_库:%库%
 mysql面板库:%库%
 // lint-disable-next-line T3-002 使用 ? 占位并在后续参数传入
-原:$连.查询 "SELECT TABLE_NAME AS name, TABLE_TYPE AS type FROM information_schema.TABLES WHERE TABLE_SCHEMA=? ORDER BY TABLE_NAME" %库%$"
+原:$连.查询 "SELECT TABLE_NAME AS name, TABLE_TYPE AS type FROM information_schema.TABLES WHERE TABLE_SCHEMA=? ORDER BY TABLE_NAME" %库%$
 出:[]
 数2:$JSON长度 %原%$
 循环:i=%数2%
@@ -259,7 +259,8 @@ mysql面板库:%库%
 如果尾
 // lint-disable-next-line T3-002 使用 ? 占位并在后续参数传入
 列原:$连.查询 "SELECT COLUMN_NAME AS name, DATA_TYPE AS type, COLUMN_KEY AS ckey, IS_NULLABLE AS nullable, EXTRA AS extra FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=? AND TABLE_NAME=? ORDER BY ORDINAL_POSITION" %库% %表%$
-列,主键:[]
+列:[]
+主键:[]
 列数:$JSON长度 %列原%$
 循环:ci=%列数%
     行:$JSON解析 %列原% %ci%$
